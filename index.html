@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#23262b">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<title>Fichaje de conducción</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fichaje">
+<style>
+/* VOICE everyday, practical
+   IDEA a road sign / car dashboard: asphalt panel, lane dashes, green go and red stop
+   PICTURE the asphalt status panel with the live timer and moving lane line
+   COLOUR white or near-black ground, asphalt #23262b, go #12a150, stop #d7263d, sign yellow #ffc915
+   TYPE Overpass (highway lettering) + Overpass Mono for the clock
+   LAYOUT one phone column, max 560px, tabs fixed at the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111316);--ink:light-dark(#121417,#f1f2f4);--mute:light-dark(#5d636c,#a3a9b2);--line:light-dark(#e3e5e8,#2a2e34);--card:light-dark(#f3f4f6,#1b1e22);--asphalt:#23262b;--go:#12a150;--stop:#d7263d;--sign:#ffc915}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;-webkit-tap-highlight-color:transparent;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,sans-serif;overflow-x:clip}
+.app{max-width:560px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em;margin:8px 0 14px;font-weight:800}
+h2{font-size:20px;margin:24px 0 8px;font-weight:800}
+.banner{background:var(--card);border-left:4px solid var(--sign);padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:12px}
+.panel{background:var(--asphalt);color:#fff;border-radius:22px;padding:22px 20px 0;overflow:hidden;text-align:center}
+.state{font-weight:800;font-size:15px;letter-spacing:.02em}
+.panel.on .state{color:#4ade80}.panel.off .state{color:#b9bec6}
+.clock{font:600 clamp(48px,15vw,68px)/1.1 ui-monospace,'SF Mono',Menlo,monospace;margin:6px 0 2px;white-space:nowrap}
+.panel.off .clock{color:#6b717a}
+.since{color:#c9cdd3;font-size:15px;margin-bottom:18px}
+.lane{height:14px;margin:0 -20px;background:repeating-linear-gradient(90deg,var(--sign) 0 38px,transparent 38px 70px) 0 50%/70px 4px repeat-x,#1b1d21}
+.panel.on .lane{animation:road 1s linear infinite}
+@keyframes road{to{background-position:-70px 50%,0 0}}
+@media(prefers-reduced-motion:reduce){.panel.on .lane{animation:none}}
+.big{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:96px;border:0;border-radius:22px;margin-top:14px;font:800 22px/1 -apple-system,system-ui,sans-serif;color:#fff;cursor:pointer;transition:transform .08s,opacity .2s}
+.big:active{transform:scale(.98)}
+.big:disabled{opacity:.28;cursor:default}
+.big svg{width:26px;height:26px;fill:#fff}
+.go{background:var(--go)}.stop{background:var(--stop)}
+.card{background:var(--card);border-radius:16px;padding:14px 16px;margin-top:16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mute{color:var(--mute);font-size:14px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;font-weight:800}
+.day{margin-top:18px}
+.day .hd{font-size:15px;padding-bottom:4px;border-bottom:2px solid var(--ink)}
+button.item{all:unset;display:flex;justify-content:space-between;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+button.item:focus-visible{outline:2px solid var(--sign)}
+.tag{color:#c47f00;font-size:13px;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 16px;font:600 16px -apple-system,system-ui,sans-serif;cursor:pointer;min-height:44px}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.danger{color:var(--stop)}
+.months{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.months strong{font-size:22px;text-transform:capitalize}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.stat{background:var(--card);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+label{display:block;font-weight:600;font-size:14px;margin-top:12px}
+input,textarea{width:100%;font:16px -apple-system,system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:4px}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{all:unset;text-align:center;padding:10px 0 12px;font-weight:600;font-size:13px;color:var(--mute);cursor:pointer}
+nav button svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:currentColor}
+nav button[aria-current=page]{color:var(--ink)}
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet form{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));max-height:92%;overflow:auto}
+.sheet .bar{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.sheet .bar .btn{flex:1}
+.err{color:var(--stop);font-size:14px;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:20;width:max-content;max-width:90%}
+</style>
+</head>
+<body>
+
+
+<div class="app">
+  <div id="banner" class="banner" hidden></div>
+
+  <section id="v-fichaje">
+    <h1>Fichaje</h1>
+    <div id="panel" class="panel off">
+      <div class="state" id="state">Parado</div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="since" id="since">Pulsa «Empezar» antes de arrancar</div>
+      <div class="lane"></div>
+    </div>
+    <button class="big go" id="bStart"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>EMPEZAR A CONDUCIR</button>
+    <button class="big stop" id="bStop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>PARAR</button>
+    <div class="card">
+      <div class="hd"><span>Hoy</span><span class="num" id="todayTotal">0h 00m</span></div>
+      <div id="todayList"></div>
+    </div>
+  </section>
+
+  <section id="v-historial" hidden>
+    <h1>Historial</h1>
+    <button class="btn" id="bAdd">+ Añadir tramo olvidado</button>
+    <div id="histList"></div>
+  </section>
+
+  <section id="v-exportar" hidden>
+    <h1>Exportar</h1>
+    <div class="months">
+      <button class="btn" id="mPrev" aria-label="Mes anterior">‹</button>
+      <strong id="mTitle"></strong>
+      <button class="btn" id="mNext" aria-label="Mes siguiente">›</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sDays">0</b><span class="mute">días</span></div>
+      <div class="stat"><b id="sCount">0</b><span class="mute">tramos</span></div>
+      <div class="stat"><b id="sTotal">0h</b><span class="mute">total</span></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="bPdf">Descargar PDF</button>
+      <button class="btn" id="bCsv">Descargar Excel (CSV)</button>
+    </div>
+    <div class="card" id="monthDays"></div>
+    <h2>Datos del informe</h2>
+    <label for="fName">Nombre del conductor</label><input id="fName" autocomplete="name">
+    <label for="fCompany">Empresa</label><input id="fCompany">
+    <label for="fPlate">Matrícula / vehículo</label><input id="fPlate">
+    <h2>Copia de seguridad</h2>
+    <p class="mute">Tus fichajes se guardan solo en este iPhone. Haz una copia de vez en cuando y guárdala en Archivos, iCloud o envíatela por correo.</p>
+    <div class="actions">
+      <button class="btn" id="bBackup">Guardar copia</button>
+      <button class="btn" id="bRestore">Restaurar copia</button>
+    </div>
+    <input type="file" id="fRestore" accept=".json,application/json" hidden>
+    <p class="mute" id="lastBackup"></p>
+  </section>
+</div>
+
+<nav>
+  <button data-v="fichaje" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11v7h-2v-2H7v2H5zm2.3-1h9.4l-1-3H8.3zM7.5 14a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm9 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z"/></svg>Fichaje</button>
+  <button data-v="historial"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Historial</button>
+  <button data-v="exportar"><svg viewBox="0 0 24 24"><path d="M11 3h2v10l3.5-3.5 1.4 1.4L12 16.8l-5.9-5.9 1.4-1.4L11 13zM5 18h14v2H5z"/></svg>Exportar</button>
+</nav>
+
+<div id="sheet" class="sheet" hidden>
+  <form id="editForm">
+    <h2 id="eTitle" style="margin-top:0">Editar tramo</h2>
+    <label for="eStart">Inicio</label><input type="datetime-local" id="eStart" required>
+    <div id="eEndWrap"><label for="eEnd">Fin</label><input type="datetime-local" id="eEnd"></div>
+    <label for="eNote">Nota (opcional)</label><textarea id="eNote" rows="2" placeholder="Ruta, vehículo, matrícula…"></textarea>
+    <p class="mute">Los tramos creados o modificados a mano quedan marcados con * en el informe.</p>
+    <div class="err" id="eErr" hidden></div>
+    <div class="bar">
+      <button type="button" class="btn danger" id="eDel">Eliminar</button>
+      <button type="button" class="btn" id="eCancel">Cancelar</button>
+      <button type="submit" class="btn primary">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<script src="jspdf.umd.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dur = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + 'h ' + pad(m % 60) + 'm'; };
+const hmm = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ':' + pad(m % 60); };
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const dayLong = ms => cap(new Date(ms).toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'}));
+const dayShort = ms => cap(new Date(ms).toLocaleDateString('es-ES', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}));
+const dateNum = ms => new Date(ms).toLocaleDateString('es-ES', {day: '2-digit', month: '2-digit', year: 'numeric'});
+const monthName = d => cap(d.toLocaleDateString('es-ES', {month: 'long', year: 'numeric'}));
+const dayKey = ms => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+const toInput = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const durOf = s => (s.end ?? Date.now()) - s.start;
+
+let sessions = [];          // {id, start, end, note, edited}
+let profile = {name: '', company: '', plate: ''};
+let store = null;
+let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+}
+function banner(msg) { $('banner').textContent = msg; $('banner').hidden = !msg; }
+
+// ---------- Almacenamiento en este dispositivo ----------
+function localStore() {
+  const K = 'fichaje.v1';
+  let cb = () => {};
+  const read = () => { try { return JSON.parse(localStorage.getItem(K)) || {s: [], p: {}}; } catch { return {s: [], p: {}}; } };
+  const write = d => { try { localStorage.setItem(K, JSON.stringify(d)); } catch { toast('No se pudo guardar en el dispositivo'); } cb(d); };
+  return {
+    subscribe(f) { cb = d => f(d.s, d.p); cb(read()); },
+    async add(o) { const d = read(); d.s.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...o}); write(d); },
+    async update(id, p) { const d = read(); const s = d.s.find(x => x.id === id); if (s) Object.assign(s, p); write(d); },
+    async remove(id) { const d = read(); d.s = d.s.filter(x => x.id !== id); write(d); },
+    async saveProfile(p) { const d = read(); d.p = p; write(d); },
+  };
+}
+async function safe(p, okMsg) {
+  try { await p; if (okMsg) toast(okMsg); return true; }
+  catch (e) { toast('Error al guardar: ' + (e && e.code || 'desconocido')); return false; }
+}
+
+// ---------- Fichaje ----------
+const active = () => sessions.find(s => s.end == null);
+
+$('bStart').onclick = () => {
+  if (active()) return;
+  safe(store.add({start: Date.now(), end: null, note: '', edited: false}), 'Conducción iniciada ' + hm(Date.now()));
+  navigator.vibrate?.(40);
+};
+$('bStop').onclick = () => {
+  const a = active(); if (!a) return;
+  safe(store.update(a.id, {end: Date.now()}), 'Parado. Tramo de ' + dur(Date.now() - a.start));
+  navigator.vibrate?.([30, 40, 30]);
+};
+
+function tick() {
+  const a = active();
+  $('panel').className = 'panel ' + (a ? 'on' : 'off');
+  $('state').textContent = a ? 'Conduciendo' : 'Parado';
+  $('clock').textContent = a ? clock(Date.now() - a.start) : '--:--:--';
+  $('since').textContent = a ? 'Desde las ' + hm(a.start) : 'Pulsa «Empezar» antes de arrancar';
+  $('bStart').disabled = !store || !!a;
+  $('bStop').disabled = !store || !a;
+  const today = sessions.filter(s => dayKey(s.start) === dayKey(Date.now())).sort((x, y) => x.start - y.start);
+  $('todayTotal').textContent = dur(today.reduce((t, s) => t + durOf(s), 0));
+  $('todayList').innerHTML = today.length ? today.map(s =>
+    `<div class="row"><span class="num">${hm(s.start)} – ${s.end ? hm(s.end) : 'en curso'}</span><span class="num">${dur(durOf(s))}</span></div>`).join('')
+    : '<div class="mute" style="padding-top:6px">Aún no has conducido hoy.</div>';
+}
+setInterval(tick, 1000);
+
+// ---------- Historial ----------
+function groups(list) {
+  const m = new Map();
+  list.forEach(s => { const k = dayKey(s.start); if (!m.has(k)) m.set(k, []); m.get(k).push(s); });
+  return [...m.entries()].map(([day, items]) => ({day, items: items.sort((a, b) => a.start - b.start), total: items.reduce((t, s) => t + durOf(s), 0)}));
+}
+function renderHist() {
+  const g = groups(sessions).sort((a, b) => b.day - a.day);
+  $('histList').innerHTML = g.length ? g.map(d => `
+    <div class="day"><div class="hd"><span>${esc(dayLong(d.day))}</span><span class="num">${dur(d.total)}</span></div>
+    ${d.items.map(s => `<button class="item" data-id="${esc(s.id)}">
+      <span><span class="num">${hm(s.start)} – ${s.end ? hm(s.end) : 'en curso'}</span>${s.edited ? ' <span class="tag">editado</span>' : ''}
+      ${s.note ? `<br><span class="mute">${esc(s.note)}</span>` : ''}</span>
+      <span class="num">${dur(durOf(s))}</span></button>`).join('')}</div>`).join('')
+    : '<p class="mute">Todavía no hay tramos. Tus fichajes aparecerán aquí.</p>';
+}
+$('histList').onclick = e => { const b = e.target.closest('.item'); if (b) openEdit(sessions.find(s => s.id === b.dataset.id)); };
+$('bAdd').onclick = () => openEdit(null);
+
+let editing = null, delArmed = false;
+function openEdit(s) {
+  editing = s; delArmed = false;
+  const now = Date.now();
+  $('eTitle').textContent = s ? 'Editar tramo' : 'Nuevo tramo';
+  $('eStart').value = toInput(s ? s.start : now - 3600000);
+  $('eEnd').value = toInput(s && s.end ? s.end : now);
+  $('eEndWrap').hidden = !!(s && s.end == null);
+  $('eNote').value = s ? s.note || '' : '';
+  $('eDel').hidden = !s; $('eDel').textContent = 'Eliminar';
+  $('eErr').hidden = true; $('sheet').hidden = false;
+}
+const closeEdit = () => { $('sheet').hidden = true; editing = null; };
+$('eCancel').onclick = closeEdit;
+$('sheet').onclick = e => { if (e.target === $('sheet')) closeEdit(); };
+$('eDel').onclick = async () => {
+  if (!delArmed) { delArmed = true; $('eDel').textContent = '¿Seguro? Pulsa otra vez'; return; }
+  if (await safe(store.remove(editing.id), 'Tramo eliminado')) closeEdit();
+};
+$('editForm').onsubmit = async e => {
+  e.preventDefault();
+  const start = new Date($('eStart').value).getTime();
+  const isActive = editing && editing.end == null;
+  const end = isActive ? null : new Date($('eEnd').value).getTime();
+  const note = $('eNote').value.trim();
+  const err = m => { $('eErr').textContent = m; $('eErr').hidden = false; };
+  if (!start) return err('Indica la hora de inicio.');
+  if (start > Date.now()) return err('El inicio no puede estar en el futuro.');
+  if (!isActive && !(end > start)) return err('La hora de fin debe ser posterior a la de inicio.');
+  let ok;
+  if (editing) {
+    const changed = editing.start !== start || (!isActive && editing.end !== end);
+    const p = {start, note}; if (!isActive) p.end = end; if (changed) p.edited = true;
+    ok = await safe(store.update(editing.id, p), 'Guardado');
+  } else {
+    ok = await safe(store.add({start, end, note, edited: true}), 'Tramo añadido');
+  }
+  if (ok) closeEdit();
+};
+
+// ---------- Exportar ----------
+const monthSessions = () => sessions.filter(s => s.end != null && new Date(s.start).getFullYear() === month.getFullYear() && new Date(s.start).getMonth() === month.getMonth()).sort((a, b) => a.start - b.start);
+const isCurrentMonth = () => month.getFullYear() === new Date().getFullYear() && month.getMonth() === new Date().getMonth();
+const fileBase = () => 'Conduccion_' + month.getFullYear() + '-' + pad(month.getMonth() + 1);
+
+function renderExport() {
+  const list = monthSessions(), g = groups(list), total = list.reduce((t, s) => t + durOf(s), 0);
+  $('mTitle').textContent = monthName(month);
+  $('mNext').disabled = isCurrentMonth();
+  $('sDays').textContent = g.length; $('sCount').textContent = list.length; $('sTotal').textContent = dur(total);
+  $('bPdf').disabled = $('bCsv').disabled = !list.length;
+  $('monthDays').innerHTML = g.length ? g.map(d => `<div class="row"><span>${esc(dayShort(d.day))}<br><span class="mute num">${d.items.map(s => hm(s.start) + '–' + hm(s.end)).join(', ')}</span></span><span class="num">${dur(d.total)}</span></div>`).join('')
+    : '<span class="mute">No hay tramos finalizados en este mes.</span>';
+  for (const [k, id] of [['name', 'fName'], ['company', 'fCompany'], ['plate', 'fPlate']]) if (document.activeElement !== $(id)) $(id).value = profile[k] || '';
+}
+$('mPrev').onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); renderExport(); };
+$('mNext').onclick = () => { if (!isCurrentMonth()) { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); renderExport(); } };
+for (const [k, id] of [['name', 'fName'], ['company', 'fCompany'], ['plate', 'fPlate']]) {
+  $(id).onchange = () => { profile = {...profile, [k]: $(id).value.trim()}; store && safe(store.saveProfile(profile)); };
+}
+
+async function saveFile(name, blob) {
+  const file = new File([blob], name, {type: blob.type || 'application/octet-stream'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: name}); return true; }
+    catch (e) { if (e && e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+
+$('bCsv').onclick = () => {
+  const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+  const list = monthSessions(), total = list.reduce((t, s) => t + durOf(s), 0);
+  const lines = ['Fecha;Día;Inicio;Fin;Duración (h:mm);Minutos;Nota;Editado manualmente'];
+  list.forEach(s => lines.push([dateNum(s.start), q(dayLong(s.start)), hm(s.start), hm(s.end), hmm(durOf(s)), Math.floor(durOf(s) / 60000), q(s.note || ''), s.edited ? 'Sí' : 'No'].join(';')));
+  lines.push('', 'TOTAL;;;;' + hmm(total) + ';' + Math.floor(total / 60000) + ';;');
+  saveFile(fileBase() + '.csv', new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv'}));
+};
+
+$('bPdf').onclick = () => {
+  if (!window.jspdf) return toast('No se pudo cargar el generador de PDF.');
+  const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'});
+  const list = monthSessions(), g = groups(list), total = list.reduce((t, s) => t + durOf(s), 0);
+  const X = [15, 64, 82, 100, 124], W = 195 - 124;
+  let y = 20;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Registro de conducción', 15, y); y += 8;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(12); doc.setTextColor(90); doc.text(monthName(month), 15, y); y += 8;
+  doc.setTextColor(0); doc.setFontSize(10);
+  const info = [];
+  if (profile.name) info.push('Conductor: ' + profile.name);
+  if (profile.company) info.push('Empresa: ' + profile.company);
+  if (profile.plate) info.push('Vehículo: ' + profile.plate);
+  info.push('Días conducidos: ' + g.length + '    Tramos: ' + list.length + '    Tiempo total: ' + dur(total));
+  info.forEach(t => { doc.text(t, 15, y); y += 5; });
+  y += 4;
+  const header = () => {
+    doc.setFont('helvetica', 'bold');
+    ['Fecha', 'Inicio', 'Fin', 'Duración', 'Nota'].forEach((t, i) => doc.text(t, X[i], y));
+    y += 2; doc.setDrawColor(60); doc.line(15, y, 195, y); y += 5;
+    doc.setFont('helvetica', 'normal');
+  };
+  const room = h => { if (y + h > 282) { doc.addPage(); y = 20; header(); } };
+  header();
+  g.forEach(d => {
+    d.items.forEach((s, i) => {
+      const note = s.note ? doc.splitTextToSize(s.note, W) : [];
+      const h = Math.max(1, note.length) * 4.5 + 1.5;
+      room(h);
+      doc.setFont('helvetica', i === 0 ? 'bold' : 'normal');
+      if (i === 0) doc.text(dayShort(d.day), X[0], y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(hm(s.start), X[1], y); doc.text(hm(s.end), X[2], y);
+      doc.text(dur(durOf(s)) + (s.edited ? ' *' : ''), X[3], y);
+      if (note.length) { doc.setTextColor(80); doc.text(note, X[4], y); doc.setTextColor(0); }
+      y += h;
+    });
+    if (d.items.length > 1) { room(6); doc.setFont('helvetica', 'bold'); doc.text('Total día', X[1], y); doc.text(dur(d.total), X[3], y); doc.setFont('helvetica', 'normal'); y += 5; }
+    doc.setDrawColor(200); doc.line(15, y - 3, 195, y - 3); y += 1.5;
+  });
+  room(22); y += 4;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('TOTAL DEL MES', 15, y); doc.text(dur(total), X[3], y);
+  y += 10; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120);
+  doc.text('* Tramo introducido o modificado manualmente.', 15, y); y += 4;
+  doc.text('Horas registradas al pulsar Empezar/Parar. Generado el ' + dateNum(Date.now()) + ' ' + hm(Date.now()) + '.', 15, y);
+  saveFile(fileBase() + '.pdf', doc.output('blob'));
+};
+
+// ---------- Copia de seguridad ----------
+function showLastBackup() {
+  let t = null; try { t = localStorage.getItem('fichaje.lastBackup'); } catch {}
+  $('lastBackup').textContent = t ? 'Última copia: ' + dateNum(+t) + ' ' + hm(+t) : 'Aún no has hecho ninguna copia.';
+}
+$('bBackup').onclick = async () => {
+  const d = new Date(), name = 'Fichaje_copia_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+  const data = JSON.stringify({app: 'fichaje', version: 1, exported: Date.now(), sessions, profile}, null, 1);
+  if (await saveFile(name, new Blob([data], {type: 'application/json'}))) {
+    try { localStorage.setItem('fichaje.lastBackup', String(Date.now())); } catch {}
+    showLastBackup();
+  }
+};
+$('bRestore').onclick = () => $('fRestore').click();
+$('fRestore').onchange = async () => {
+  const f = $('fRestore').files[0]; $('fRestore').value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== 'fichaje' || !Array.isArray(d.sessions)) throw 0;
+    const known = new Set(sessions.map(s => s.id));
+    const add = d.sessions.filter(s => s && typeof s.start === 'number' && !known.has(s.id));
+    const K = 'fichaje.v1';
+    const cur = JSON.parse(localStorage.getItem(K) || '{"s":[],"p":{}}');
+    cur.s = cur.s.concat(add.map(s => ({id: String(s.id), start: s.start, end: typeof s.end === 'number' ? s.end : null, note: String(s.note || ''), edited: !!s.edited})));
+    if (d.profile && !cur.p.name) cur.p = d.profile;
+    localStorage.setItem(K, JSON.stringify(cur));
+    store.subscribe((list, prof) => { sessions = list; profile = {name: '', company: '', plate: '', ...prof}; renderAll(); });
+    toast('Copia restaurada: ' + add.length + ' tramos añadidos');
+  } catch { toast('Ese archivo no es una copia válida de Fichaje'); }
+};
+
+// ---------- Pestañas ----------
+document.querySelector('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('nav button').forEach(x => x.toggleAttribute('aria-current', x === b));
+  document.querySelectorAll('nav button[aria-current]').forEach(x => x.setAttribute('aria-current', 'page'));
+  ['fichaje', 'historial', 'exportar'].forEach(v => $('v-' + v).hidden = v !== b.dataset.v);
+  window.scrollTo(0, 0);
+};
+
+function renderAll() { tick(); renderHist(); renderExport(); showLastBackup(); }
+
+// ---------- Arranque ----------
+async function boot() {
+  store = localStore();
+  store.subscribe((list, prof) => { sessions = list; profile = {name: '', company: '', plate: '', ...prof}; renderAll(); });
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {}
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (!standalone && /iPhone|iPad/.test(navigator.userAgent)) banner('Para usarla como app: pulsa Compartir y luego «Añadir a pantalla de inicio». Ábrela siempre desde ese icono.');
+}
+boot();
+}
+</script>
+
+</body>
+</html>
